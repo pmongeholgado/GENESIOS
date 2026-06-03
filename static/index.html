@@ -1,0 +1,1743 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GENESIOS</title>
+
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: radial-gradient(circle, #0b1a3a, #020617);
+    color: white;
+    min-height: 100vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 32px 12px;
+    box-sizing: border-box;
+}
+
+.container {
+    text-align: center;
+    width: 94%;
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+h1 {
+    color: #38bdf8;
+    font-size: 2.5rem;
+    margin-bottom: 10px;
+    letter-spacing: 5px;
+}
+
+.status {
+    color: #22c55e;
+    margin-bottom: 20px;
+}
+
+.genesios-img {
+    width: 200px;
+    max-width: 80%;
+    border-radius: 10px;
+    background: white;
+    margin-bottom: 28px;
+}
+
+.input-row {
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+input {
+    width: min(420px, 90vw);
+    padding: 14px;
+    border-radius: 8px;
+    border: none;
+    font-size: 15px;
+}
+
+button {
+    padding: 12px 18px;
+    border-radius: 8px;
+    border: none;
+    background: #3b82f6;
+    color: white;
+    cursor: pointer;
+    font-weight: bold;
+}
+
+button:hover {
+    background: #2563eb;
+}
+
+#respuesta-box {
+    margin: 25px auto 0 auto;
+    max-width: 850px;
+    min-height: 80px;
+    padding: 16px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    text-align: left;
+    white-space: pre-wrap;
+    line-height: 1.5;
+    box-sizing: border-box;
+    word-break: break-word;
+}
+
+.resource-panel {
+    margin-top: 18px;
+    padding: 14px;
+    border: 1px solid rgba(56,189,248,.45);
+    border-radius: 14px;
+    background: rgba(15,23,42,.72);
+    text-align: left;
+}
+
+.resource-title {
+    color: #38bdf8;
+    font-weight: bold;
+    margin-bottom: 10px;
+}
+
+.resource-buttons {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.resource-buttons a {
+    display: inline-block;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #0f172a;
+    color: #38bdf8;
+    border: 1px solid #38bdf8;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+}
+
+th {
+    border: 1px solid #38bdf8;
+    padding: 8px;
+    background: #0f172a;
+    color: #38bdf8;
+}
+
+td {
+    border: 1px solid #334155;
+    padding: 8px;
+    color: white;
+}
+
+.action-table {
+    margin-top: 10px;
+    background: #0f172a;
+    color: #38bdf8;
+    border: 1px solid #38bdf8;
+}
+
+.media-img {
+    max-width: 100%;
+    border-radius: 12px;
+    margin-top: 16px;
+    background: white;
+}
+
+.download-link {
+    display: inline-block;
+    margin-top: 10px;
+    color: #38bdf8;
+    text-decoration: none;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+<div class="container">
+    <h1>GENESIOS ACTIVO</h1>
+    <div class="status">Conectado al núcleo GENESIOS</div>
+
+    <img class="genesios-img" src="/static/images/genesis_resonator_manifestation.webp" alt="GENESIOS">
+
+    <div class="input-row">
+        <input id="mensaje" type="text" placeholder="Escribe aquí tu solicitud..." onkeydown="if(event.key==='Enter'){enviarMensaje()}">
+        <button onclick="enviarMensaje()">▶</button>
+    </div>
+
+    <div id="respuesta-box">Aquí aparecerá la respuesta de GENESIOS.</div>
+    <div id="imagen-box"></div>
+    <div id="grafico-box"></div>
+    <div id="recursos-box"></div>
+</div>
+
+<script>
+function limpiarTextoBasico(texto) {
+    let limpio = String(texto || "");
+
+    if (limpio.includes("RESPUESTA:")) {
+        const partes = limpio.split("RESPUESTA:");
+        limpio = partes[partes.length - 1];
+    }
+
+    limpio = limpio.split(/\n\s*INSTRUCCI(?:Ó|O)N:/i)[0].trim();
+    limpio = limpio.split(/\n\s*RECONOCIMIENTO DE PATRONES Y REPETICION:/i)[0].trim();
+    limpio = limpio.split("\nassistant")[0].trim();
+
+    return limpio;
+}
+
+function extraerUrlsStatic(texto) {
+    const encontrados = new Set();
+    const regex = /\/static\/[^\s)"'<]+/g;
+    let m;
+
+    while ((m = regex.exec(String(texto || ""))) !== null) {
+        encontrados.add(m[0].replace(/[.,;]+$/g, ""));
+    }
+
+    return Array.from(encontrados);
+}
+
+function etiquetaRecurso(url) {
+    const u = String(url || "").toLowerCase();
+
+    if (u.includes("/static/paquetes/") && u.endsWith("/index.html")) return "Abrir panel del paquete";
+    if (u.includes("/static/paquetes/") && u.endsWith("paquete_completo.zip")) return "Descargar ZIP completo";
+    if (u.includes("/static/paquetes/") && u.endsWith("paquete.md")) return "Abrir Markdown";
+    if (u.includes("/static/paquetes/") && u.endsWith("paquete.txt")) return "Abrir TXT";
+    if (u.includes("/static/paquetes/") && u.endsWith("paquete.html")) return "Abrir HTML";
+    if (u.includes("/static/paquetes/") && u.endsWith("paquete.json")) return "Abrir JSON";
+    if (u.includes("/static/paquetes/") && u.endsWith("manifest.json")) return "Abrir Manifest";
+
+    if (u.includes("/static/imagenes_premium/") && u.endsWith("/index.html")) return "Abrir panel premium";
+    if (u.includes("/static/imagenes_premium/") && u.endsWith("imagen_premium_completa.zip")) return "Descargar ZIP premium";
+    if (u.includes("/static/imagenes_premium/") && u.endsWith(".md")) return "Abrir Markdown";
+    if (u.includes("/static/imagenes_premium/") && u.endsWith(".txt")) return "Abrir TXT";
+    if (u.includes("/static/imagenes_premium/") && u.endsWith(".json")) return "Abrir JSON";
+    if (u.includes("/static/imagenes_premium/") && u.includes("prompt")) return "Abrir Prompt";
+
+    if (u.includes("/static/charts/")) return "Abrir gráfico";
+    if (u.endsWith(".zip")) return "Descargar ZIP";
+    if (u.endsWith(".html")) return "Abrir HTML";
+    if (u.endsWith(".md")) return "Abrir Markdown";
+    if (u.endsWith(".txt")) return "Abrir TXT";
+    if (u.endsWith(".json")) return "Abrir JSON";
+
+    return "Abrir recurso";
+}
+
+function renderizarRecursos(urls) {
+    const box = document.getElementById("recursos-box");
+    if (!box) return;
+
+    const limpias = Array.from(new Set(urls || []));
+
+    if (!limpias.length) {
+        box.innerHTML = "";
+        return;
+    }
+
+    let html = `
+        <div class="resource-panel">
+            <div class="resource-title">Recursos premium GENESIOS</div>
+            <div class="resource-buttons">
+    `;
+
+    limpias.forEach(url => {
+        html += `<a href="${url}" target="_blank" rel="noopener">${etiquetaRecurso(url)}</a>`;
+    });
+
+    html += `
+            </div>
+        </div>
+    `;
+
+    box.innerHTML = html;
+}
+
+function esPaquete(texto) {
+    const t = String(texto || "");
+    return t.includes("/static/paquetes/")
+        || t.includes("paquete_completo.zip")
+        || t.includes("PAQUETE INTELIGENTE COMPLETO");
+}
+
+function esImagenPremium(texto) {
+    const t = String(texto || "");
+    return t.includes("/static/imagenes_premium/")
+        || t.includes("imagen_premium_completa.zip")
+        || t.includes("Aquí tienes tu imagen premium GENESIOS");
+}
+
+function renderizarTablaMarkdown(texto) {
+    const respuestaBox = document.getElementById("respuesta-box");
+
+    let lineas = String(texto || "")
+        .replace(/\|\|/g, "|\n|")
+        .split("\n")
+        .map(l => l.trim())
+        .filter(l => l.includes("|"));
+
+    lineas = lineas.filter(linea => (linea.match(/\|/g) || []).length >= 2);
+
+    if (lineas.length < 2) {
+        respuestaBox.innerText = texto;
+        return;
+    }
+
+    let html = "<table>";
+
+    lineas.forEach((linea, index) => {
+        const celdas = linea
+            .split("|")
+            .map(c => c.trim())
+            .filter(c => c && c !== "---" && c !== "--");
+
+        if (!celdas.length) return;
+
+        html += "<tr>";
+        celdas.forEach(celda => {
+            html += index === 0 ? `<th>${celda}</th>` : `<td>${celda}</td>`;
+        });
+        html += "</tr>";
+    });
+
+    html += "</table>";
+    html += `<button class="action-table" onclick="copiarTablaGenesios()">Copiar tabla</button>`;
+    html += `<button class="action-table" onclick="descargarTablaGenesios()">Descargar tabla</button>`;
+
+    respuestaBox.innerHTML = html;
+}
+
+function copiarTablaGenesios() {
+    const tabla = document.querySelector("#respuesta-box table");
+    if (!tabla) return;
+
+    let texto = "";
+    tabla.querySelectorAll("tr").forEach(fila => {
+        const valores = Array.from(fila.querySelectorAll("th, td")).map(c => c.innerText.trim());
+        texto += valores.join("\t") + "\n";
+    });
+
+    navigator.clipboard.writeText(texto.trim()).then(() => {
+        alert("Tabla copiada correctamente.");
+    });
+}
+
+function descargarTablaGenesios() {
+    const tabla = document.querySelector("#respuesta-box table");
+    if (!tabla) return;
+
+    let texto = "";
+    tabla.querySelectorAll("tr").forEach(fila => {
+        const valores = Array.from(fila.querySelectorAll("th, td")).map(c => c.innerText.trim());
+        texto += valores.join(";") + "\n";
+    });
+
+    const blob = new Blob([texto.trim()], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = "tabla_genesios.csv";
+    document.body.appendChild(enlace);
+    enlace.click();
+    document.body.removeChild(enlace);
+    URL.revokeObjectURL(url);
+}
+
+
+/* NOVA&PABLO · CAMINO B · VIDEO POLLING FRONTEND */
+function renderizarResultadoVideoGenesios(data) {
+    const respuestaBox = document.getElementById("respuesta-box");
+    const recursosBox = document.getElementById("recursos-box");
+    const imagenBox = document.getElementById("imagen-box");
+    const graficoBox = document.getElementById("grafico-box");
+
+    if (!respuestaBox || !recursosBox) return;
+
+    if (imagenBox) imagenBox.innerHTML = "";
+    if (graficoBox) graficoBox.innerHTML = "";
+
+    const texto = String((data && data.respuesta) ? data.respuesta : "");
+    const urls = Array.from(new Set((texto.match(/\/static\/videos\/[^\s)\]'"<]+/g) || []).map(u => u.replace(/[.,;]+$/g, ""))));
+
+    const mp4 = urls.find(u => u.toLowerCase().endsWith(".mp4")) || "";
+    const zip = urls.find(u => u.toLowerCase().endsWith(".zip")) || "";
+    const page = urls.find(u => u.toLowerCase().endsWith("/index.html")) || "";
+    const json = urls.find(u => u.toLowerCase().endsWith(".json")) || "";
+    const md = urls.find(u => u.toLowerCase().endsWith(".md")) || "";
+    const txtUrl = urls.find(u => u.toLowerCase().endsWith(".txt")) || "";
+
+    if (mp4) {
+        respuestaBox.innerHTML = `
+            <div class="genesios-video-premium-card" data-genesios-video-principal="1">
+                <h3>🎬 Vídeo corto GENESIOS creado correctamente</h3>
+                <p>MP4 real de 20 segundos con imágenes reales y audio audible.</p>
+                <video controls preload="metadata" src="${mp4}"></video>
+                <div class="genesios-video-premium-actions">
+                    <a href="${mp4}" download data-genesios-video-render="1">Descargar MP4</a>
+                    ${zip ? `<a href="${zip}" download>Descargar ZIP completo</a>` : ""}
+                    ${page ? `<a href="${page}" target="_blank" rel="noopener">Abrir página del vídeo</a>` : ""}
+                </div>
+            </div>
+        `;
+    } else {
+        respuestaBox.innerText = "Vídeo GENESIOS creado, pero no se ha encontrado el enlace MP4 en la respuesta.";
+    }
+
+    let recursos = "";
+    if (page) recursos += `<a class="btn" href="${page}" target="_blank" rel="noopener">Abrir HTML</a>`;
+    if (mp4) recursos += `<a class="btn" href="${mp4}" target="_blank" rel="noopener" data-genesios-video-render="1">Abrir MP4</a>`;
+    if (md) recursos += `<a class="btn" href="${md}" target="_blank" rel="noopener">Abrir Markdown</a>`;
+    if (txtUrl) recursos += `<a class="btn" href="${txtUrl}" target="_blank" rel="noopener">Abrir TXT</a>`;
+    if (json) recursos += `<a class="btn" href="${json}" target="_blank" rel="noopener">Abrir JSON</a>`;
+    if (zip) recursos += `<a class="btn" href="${zip}" target="_blank" rel="noopener">Descargar ZIP</a>`;
+
+    recursosBox.innerHTML = recursos;
+}
+
+function iniciarSeguimientoVideoGenesios(jobId) {
+    const respuestaBox = document.getElementById("respuesta-box");
+    let intentos = 0;
+
+    const timer = setInterval(async () => {
+        intentos += 1;
+
+        try {
+            const r = await fetch("/video-status/" + encodeURIComponent(jobId), { cache: "no-store" });
+            const estado = await r.json();
+
+            if (estado.status === "done") {
+                clearInterval(timer);
+                renderizarResultadoVideoGenesios(estado.result || estado);
+                return;
+            }
+
+            if (estado.status === "error") {
+                clearInterval(timer);
+                if (respuestaBox) {
+                    respuestaBox.innerText =
+                        (estado.respuesta || "GENESIOS no ha podido terminar el vídeo correctamente. No se ha creado un vídeo falso.");
+                }
+                return;
+            }
+
+            if (respuestaBox) {
+                respuestaBox.innerText =
+                    "GENESIOS está creando tu vídeo en la red.\n\n" +
+                    "Estado: " + (estado.status || "procesando") + "\n" +
+                    "Está generando imágenes reales, audio y MP4. La web sigue viva.";
+            }
+
+        } catch (e) {
+            if (respuestaBox) {
+                respuestaBox.innerText =
+                    "GENESIOS sigue trabajando, pero no se pudo consultar el estado en este intento.\n\n" +
+                    "La web no se ha bloqueado.";
+            }
+        }
+
+        if (intentos >= 90) {
+            clearInterval(timer);
+            if (respuestaBox) {
+                respuestaBox.innerText =
+                    "GENESIOS continúa procesando el vídeo más tiempo del esperado.\n\n" +
+                    "No se muestra HTTP 504. Puedes volver a intentarlo o revisar el estado técnico.";
+            }
+        }
+    }, 8000);
+}
+
+async function enviarMensaje() {
+    const mensajeInput = document.getElementById("mensaje");
+    const respuestaBox = document.getElementById("respuesta-box");
+    const imagenBox = document.getElementById("imagen-box");
+    const graficoBox = document.getElementById("grafico-box");
+    const recursosBox = document.getElementById("recursos-box");
+
+    const mensaje = (mensajeInput.value || "").trim();
+    if (!mensaje) return;
+
+    respuestaBox.innerText = "GENESIOS está creando el recurso solicitado...\n\nEspera unos segundos.";
+    imagenBox.innerHTML = "";
+    graficoBox.innerHTML = "";
+    recursosBox.innerHTML = "";
+
+    try {
+        const response = await fetch("/interactuar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mensaje })
+        });
+
+        if (!response.ok) throw new Error("HTTP " + response.status);
+
+        const data = await response.json();
+
+        /* NOVA&PABLO · CAMINO B · VIDEO JOB DETECTADO */
+        if (data && data.video_job_id) {
+            respuestaBox.innerText = data.respuesta || "GENESIOS está creando tu vídeo.";
+            iniciarSeguimientoVideoGenesios(data.video_job_id);
+            return;
+        }
+
+
+    /* NOVA&PABLO · PAQUETE COMPLETO PREMIUM · RENDER UNICO
+       Solo actúa cuando la respuesta contiene paquete completo.
+       No toca imágenes, tablas, gráficos ni backend.
+    */
+    {
+        const respuestaPaquete = String((data && data.respuesta) ? data.respuesta : "");
+
+        const esPaquetePremium =
+            respuestaPaquete.includes("/static/paquetes/") ||
+            respuestaPaquete.includes("paquete_completo.zip") ||
+            respuestaPaquete.includes("PAQUETE INTELIGENTE COMPLETO");
+
+        if (esPaquetePremium) {
+            const respuestaBoxPaquete = document.getElementById("respuesta-box");
+            const recursosBoxPaquete = document.getElementById("recursos-box");
+            const imagenBoxPaquete = document.getElementById("imagen-box");
+            const graficoBoxPaquete = document.getElementById("grafico-box");
+
+            if (respuestaBoxPaquete) {
+                respuestaBoxPaquete.innerText =
+                    "Paquete completo GENESIOS creado correctamente.\n\n" +
+                    "Usa los botones inferiores para abrir el panel del paquete, revisar archivos o descargar el ZIP completo.";
+            }
+
+            if (imagenBoxPaquete) imagenBoxPaquete.innerHTML = "";
+            if (graficoBoxPaquete) graficoBoxPaquete.innerHTML = "";
+
+            const encontrados = new Set();
+            const regexPaquete = /\/static\/paquetes\/[^\s)"'<|]+/g;
+            let mPaquete;
+
+            while ((mPaquete = regexPaquete.exec(respuestaPaquete)) !== null) {
+                encontrados.add(mPaquete[0].replace(/[.,;]+$/g, ""));
+            }
+
+            const urls = Array.from(encontrados);
+
+            const orden = [
+                ["index.html", "Abrir panel del paquete"],
+                ["paquete_completo.zip", "Descargar ZIP completo"],
+                ["paquete.md", "Abrir Markdown"],
+                ["paquete.txt", "Abrir TXT"],
+                ["paquete.html", "Abrir HTML"],
+                ["paquete.json", "Abrir JSON"],
+                ["manifest.json", "Abrir Manifest"]
+            ];
+
+            const botones = [];
+
+            orden.forEach(([final, etiqueta]) => {
+                const url = urls.find(u => u.endsWith(final));
+                if (url) botones.push([url, etiqueta]);
+            });
+
+            if (recursosBoxPaquete) {
+                if (botones.length) {
+                    let html = `
+                        <div style="margin-top:18px; padding:14px; border:1px solid rgba(56,189,248,.45); border-radius:14px; background:rgba(15,23,42,.72); text-align:left;">
+                            <div style="color:#38bdf8; font-weight:bold; margin-bottom:10px;">Recursos premium GENESIOS</div>
+                            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    `;
+
+                    botones.forEach(([url, etiqueta]) => {
+                        html += `
+                            <a href="${url}" target="_blank" rel="noopener"
+                               style="display:inline-block; padding:10px 12px; border-radius:10px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; text-decoration:none; font-weight:bold;">
+                               ${etiqueta}
+                            </a>
+                        `;
+                    });
+
+                    html += `
+                            </div>
+                        </div>
+                    `;
+
+                    recursosBoxPaquete.innerHTML = html;
+                } else {
+                    recursosBoxPaquete.innerHTML = "";
+                }
+            }
+
+            if (typeof mensajeInput !== "undefined" && mensajeInput) {
+                mensajeInput.value = "";
+            }
+
+            return;
+        }
+    }
+
+        const original = String(data.respuesta || "");
+        let texto = limpiarTextoBasico(original);
+        const urls = extraerUrlsStatic(original);
+
+        if (esPaquete(original)) {
+            respuestaBox.innerText =
+                "Paquete completo GENESIOS creado correctamente.\n\n" +
+                "Usa los botones inferiores para abrir el panel del paquete, revisar archivos o descargar el ZIP completo.";
+
+            const orden = [
+                "index.html",
+                "paquete_completo.zip",
+                "paquete.md",
+                "paquete.txt",
+                "paquete.html",
+                "paquete.json",
+                "manifest.json"
+            ];
+
+            const urlsOrdenadas = [];
+            orden.forEach(final => {
+                const u = urls.find(x => x.includes("/static/paquetes/") && x.endsWith(final));
+                if (u) urlsOrdenadas.push(u);
+            });
+
+            renderizarRecursos(urlsOrdenadas);
+            mensajeInput.value = "";
+            return;
+        }
+
+        if (esImagenPremium(original)) {
+            respuestaBox.innerText =
+                "Imagen premium GENESIOS creada correctamente.\n\n" +
+                "Usa los botones inferiores para abrir el panel premium o descargar el ZIP.";
+
+            renderizarRecursos(urls);
+
+            if (data.image_url) {
+                imagenBox.innerHTML = `
+                    <img class="media-img" src="${data.image_url}" alt="Imagen generada por GENESIOS">
+                    <br>
+                    <a class="download-link" href="${data.image_url}" download target="_blank">Descargar imagen</a>
+                `;
+            }
+
+            mensajeInput.value = "";
+            return;
+        }
+
+
+        /* NOVA&PABLO · ESQUEMA VISUAL DIRECTO
+           Solo actúa con /static/esquemas/.
+           Evita que el esquema se vea como tabla de archivos duplicada.
+        */
+        if (
+            String(original || "").includes("/static/esquemas/") ||
+            String(original || "").includes("ESQUEMA Y MAPA CONCEPTUAL")
+        ) {
+            const respuestaEsquema = String(original || "");
+            const urlsEsquema = new Set();
+            const regexEsquema = /\/static\/esquemas\/[^\s)"'<|]+/g;
+            let matchEsquema;
+
+            while ((matchEsquema = regexEsquema.exec(respuestaEsquema)) !== null) {
+                urlsEsquema.add(matchEsquema[0].replace(/[.,;]+$/g, ""));
+            }
+
+            let textoVisibleEsquema = String(texto || "")
+                .split("\n")
+                .filter(linea => {
+                    const l = linea.trim();
+                    if (!l) return true;
+                    if (l.includes("/static/esquemas/")) return false;
+                    if (l === "Archivo" || l === "Enlace") return false;
+                    if (l.startsWith("| Archivo")) return false;
+                    if (l.startsWith("|---")) return false;
+                    return true;
+                })
+                .join("\n")
+                .trim();
+
+            if (!textoVisibleEsquema) {
+                textoVisibleEsquema =
+                    "Esquema / mapa conceptual GENESIOS creado correctamente.\n\n" +
+                    "Usa los botones inferiores para abrir el panel, ver el SVG visual o descargar el ZIP completo.";
+            }
+
+            respuestaBox.innerText = textoVisibleEsquema;
+
+            const ordenEsquema = [
+                ["index.html", "Abrir panel del esquema"],
+                ["esquema.svg", "Abrir SVG visual"],
+                ["esquema.html", "Abrir HTML"],
+                ["esquema.md", "Abrir Markdown"],
+                ["esquema.txt", "Abrir TXT"],
+                ["esquema.json", "Abrir JSON"],
+                ["esquema_completo.zip", "Descargar ZIP completo"]
+            ];
+
+            const urlsOrdenadasEsquema = [];
+            ordenEsquema.forEach(([final, etiqueta]) => {
+                const url = Array.from(urlsEsquema).find(u => u.endsWith(final));
+                if (url) urlsOrdenadasEsquema.push([url, etiqueta]);
+            });
+
+            if (recursosBox) {
+                let html = `
+                    <div style="margin-top:18px; padding:14px; border:1px solid rgba(56,189,248,.45); border-radius:14px; background:rgba(15,23,42,.72); text-align:left;">
+                        <div style="color:#38bdf8; font-weight:bold; margin-bottom:10px;">Recursos premium GENESIOS</div>
+                        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                `;
+
+                urlsOrdenadasEsquema.forEach(([url, etiqueta]) => {
+                    html += `
+                        <a href="${url}" target="_blank" rel="noopener"
+                           style="display:inline-block; padding:10px 12px; border-radius:10px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; text-decoration:none; font-weight:bold;">
+                           ${etiqueta}
+                        </a>
+                    `;
+                });
+
+                html += `
+                        </div>
+                    </div>
+                `;
+
+                recursosBox.innerHTML = html;
+            }
+
+            mensajeInput.value = "";
+            return;
+        }
+
+        if (texto.includes("|")) {
+            renderizarTablaMarkdown(texto);
+        } else {
+            respuestaBox.innerText = texto;
+        }
+
+        if (data.image_url) {
+            imagenBox.innerHTML = `
+                <img class="media-img" src="${data.image_url}" alt="Imagen generada por GENESIOS">
+                <br>
+                <a class="download-link" href="${data.image_url}" download target="_blank">Descargar imagen</a>
+            `;
+        }
+
+        if (data.chart_url) {
+            graficoBox.innerHTML = `
+                <img class="media-img" src="${data.chart_url}" alt="Gráfico generado por GENESIOS">
+                <br>
+                <a class="download-link" href="${data.chart_url}" download target="_blank">Descargar gráfico</a>
+            `;
+        }
+
+        renderizarRecursos(urls);
+        mensajeInput.value = "";
+
+        if (data.audio_url) {
+            const audio = new Audio(data.audio_url + "?t=" + Date.now());
+            audio.play().catch(() => {
+                console.warn("GENESIOS: audio bloqueado por el navegador.");
+            });
+        }
+
+    } catch (error) {
+        console.error("GENESIOS · error real:", error);
+        respuestaBox.innerText =
+            "GENESIOS no ha podido pintar la respuesta en la web.\n\n" +
+            "Error técnico: " + (error?.message || error);
+    }
+}
+
+/* NOVA&PABLO · ESQUEMA DIRECTO ANTI-TABLA
+   Solo actúa cuando la respuesta contiene /static/esquemas/.
+   Su objetivo es evitar que el mapa conceptual se vea como tabla de archivos.
+*/
+(function () {
+    function limpiarUrl(u) {
+        return String(u || "").replace(/[.,;]+$/g, "").trim();
+    }
+
+    function extraerUrlsEsquema() {
+        const encontrados = new Set();
+        const zonas = [
+            document.getElementById("respuesta-box"),
+            document.getElementById("recursos-box")
+        ];
+
+        zonas.forEach(zona => {
+            if (!zona) return;
+
+            const texto = zona.innerText || zona.textContent || "";
+            const regex = /\/static\/esquemas\/[^\s)"'<|]+/g;
+            let m;
+
+            while ((m = regex.exec(texto)) !== null) {
+                encontrados.add(limpiarUrl(m[0]));
+            }
+
+            zona.querySelectorAll("a").forEach(a => {
+                const href = a.getAttribute("href") || "";
+                if (href.includes("/static/esquemas/")) {
+                    encontrados.add(limpiarUrl(href));
+                }
+            });
+        });
+
+        return Array.from(encontrados);
+    }
+
+    function buscarFinal(urls, final) {
+        return urls.find(u => u.endsWith(final)) || "";
+    }
+
+    function boton(url, texto) {
+        if (!url) return "";
+        return `
+            <a href="${url}" target="_blank" rel="noopener"
+               style="display:inline-block; padding:10px 12px; border-radius:10px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; text-decoration:none; font-weight:bold;">
+               ${texto}
+            </a>
+        `;
+    }
+
+    function pintarEsquemaDirecto() {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (!respuestaBox || !recursosBox) return;
+
+        const urls = extraerUrlsEsquema();
+
+        if (!urls.length) return;
+
+        const firma = urls.join("|");
+        if (respuestaBox.dataset.novaEsquemaFirma === firma) return;
+
+        const panel = buscarFinal(urls, "index.html");
+        const svg = buscarFinal(urls, "esquema.svg");
+        const html = buscarFinal(urls, "esquema.html");
+        const md = buscarFinal(urls, "esquema.md");
+        const txt = buscarFinal(urls, "esquema.txt");
+        const json = buscarFinal(urls, "esquema.json");
+        const zip = buscarFinal(urls, "esquema_completo.zip");
+
+        respuestaBox.dataset.novaEsquemaFirma = firma;
+
+        respuestaBox.innerHTML = `
+            <div style="line-height:1.55;">
+                <strong style="color:#38bdf8;">Esquema / mapa conceptual GENESIOS creado correctamente.</strong>
+                <br><br>
+                <span>Vista visual directa del esquema:</span>
+                <br><br>
+                ${svg ? `<img src="${svg}" alt="Esquema visual GENESIOS" style="max-width:100%; border-radius:12px; background:white; padding:10px;">` : ""}
+            </div>
+        `;
+
+        recursosBox.innerHTML = `
+            <div style="margin-top:18px; padding:14px; border:1px solid rgba(56,189,248,.45); border-radius:14px; background:rgba(15,23,42,.72); text-align:left;">
+                <div style="color:#38bdf8; font-weight:bold; margin-bottom:10px;">Recursos premium GENESIOS</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    ${boton(panel, "Abrir panel del esquema")}
+                    ${boton(svg, "Abrir SVG visual")}
+                    ${boton(html, "Abrir HTML")}
+                    ${boton(md, "Abrir Markdown")}
+                    ${boton(txt, "Abrir TXT")}
+                    ${boton(json, "Abrir JSON")}
+                    ${boton(zip, "Descargar ZIP completo")}
+                </div>
+            </div>
+        `;
+    }
+
+    const observer = new MutationObserver(() => {
+        pintarEsquemaDirecto();
+    });
+
+    window.addEventListener("load", () => {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (respuestaBox) observer.observe(respuestaBox, { childList: true, subtree: true, characterData: true });
+        if (recursosBox) observer.observe(recursosBox, { childList: true, subtree: true, characterData: true });
+
+        pintarEsquemaDirecto();
+    });
+})();
+
+
+/* NOVA&PABLO · FICHA DIRECTA ANTI-TABLA
+   Solo actúa cuando la respuesta contiene /static/fichas/.
+   Su objetivo es evitar que la ficha se vea como tabla de archivos.
+*/
+(function () {
+    function limpiarUrl(u) {
+        return String(u || "").replace(/[.,;]+$/g, "").trim();
+    }
+
+    function extraerUrlsFicha() {
+        const encontrados = new Set();
+        const zonas = [
+            document.getElementById("respuesta-box"),
+            document.getElementById("recursos-box")
+        ];
+
+        zonas.forEach(zona => {
+            if (!zona) return;
+
+            const texto = zona.innerText || zona.textContent || "";
+            const regex = /\/static\/fichas\/[^\s)"'<|]+/g;
+            let m;
+
+            while ((m = regex.exec(texto)) !== null) {
+                encontrados.add(limpiarUrl(m[0]));
+            }
+
+            zona.querySelectorAll("a").forEach(a => {
+                const href = a.getAttribute("href") || "";
+                if (href.includes("/static/fichas/")) {
+                    encontrados.add(limpiarUrl(href));
+                }
+            });
+        });
+
+        return Array.from(encontrados);
+    }
+
+    function buscarFinal(urls, final) {
+        return urls.find(u => u.endsWith(final)) || "";
+    }
+
+    function boton(url, texto) {
+        if (!url) return "";
+        return `
+            <a href="${url}" target="_blank" rel="noopener"
+               style="display:inline-block; padding:10px 12px; border-radius:10px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; text-decoration:none; font-weight:bold;">
+               ${texto}
+            </a>
+        `;
+    }
+
+    function pintarFichaDirecta() {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (!respuestaBox || !recursosBox) return;
+
+        const urls = extraerUrlsFicha();
+
+        if (!urls.length) return;
+
+        const firma = urls.join("|");
+        if (respuestaBox.dataset.novaFichaFirma === firma) return;
+
+        const panel = buscarFinal(urls, "index.html");
+        const html = buscarFinal(urls, "ficha.html");
+        const md = buscarFinal(urls, "ficha.md");
+        const txt = buscarFinal(urls, "ficha.txt");
+        const json = buscarFinal(urls, "ficha.json");
+        const zip = buscarFinal(urls, "ficha_completa.zip");
+
+        respuestaBox.dataset.novaFichaFirma = firma;
+
+        respuestaBox.innerHTML = `
+            <div style="line-height:1.55;">
+                <strong style="color:#38bdf8;">Ficha descargable GENESIOS creada correctamente.</strong>
+                <br><br>
+                <span>Vista directa de la ficha:</span>
+                <br><br>
+                ${
+                    html
+                    ? `<iframe src="${html}" style="width:100%; min-height:520px; border:1px solid rgba(56,189,248,.45); border-radius:12px; background:white;"></iframe>`
+                    : `<span>Usa los botones inferiores para abrir la ficha y descargar sus recursos.</span>`
+                }
+            </div>
+        `;
+
+        recursosBox.innerHTML = `
+            <div style="margin-top:18px; padding:14px; border:1px solid rgba(56,189,248,.45); border-radius:14px; background:rgba(15,23,42,.72); text-align:left;">
+                <div style="color:#38bdf8; font-weight:bold; margin-bottom:10px;">Recursos premium GENESIOS</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    ${boton(panel, "Abrir panel de la ficha")}
+                    ${boton(html, "Abrir HTML")}
+                    ${boton(md, "Abrir Markdown")}
+                    ${boton(txt, "Abrir TXT")}
+                    ${boton(json, "Abrir JSON")}
+                    ${boton(zip, "Descargar ZIP completo")}
+                </div>
+            </div>
+        `;
+    }
+
+    const observerFicha = new MutationObserver(() => {
+        pintarFichaDirecta();
+    });
+
+    window.addEventListener("load", () => {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (respuestaBox) observerFicha.observe(respuestaBox, { childList: true, subtree: true, characterData: true });
+        if (recursosBox) observerFicha.observe(recursosBox, { childList: true, subtree: true, characterData: true });
+
+        pintarFichaDirecta();
+    });
+})();
+
+
+/* NOVA&PABLO · PRESENTACION DIRECTA ANTI-TABLA
+   Solo actúa cuando la respuesta contiene /static/presentaciones/.
+   Evita que la presentación base se vea como tabla de archivos.
+*/
+(function () {
+    function limpiarUrl(u) {
+        return String(u || "").replace(/[.,;]+$/g, "").trim();
+    }
+
+    function extraerUrlsPresentacion() {
+        const encontrados = new Set();
+        const zonas = [
+            document.getElementById("respuesta-box"),
+            document.getElementById("recursos-box")
+        ];
+
+        zonas.forEach(zona => {
+            if (!zona) return;
+
+            const texto = zona.innerText || zona.textContent || "";
+            const regex = /\/static\/presentaciones\/[^\s)"'<|]+/g;
+            let m;
+
+            while ((m = regex.exec(texto)) !== null) {
+                encontrados.add(limpiarUrl(m[0]));
+            }
+
+            zona.querySelectorAll("a").forEach(a => {
+                const href = a.getAttribute("href") || "";
+                if (href.includes("/static/presentaciones/")) {
+                    encontrados.add(limpiarUrl(href));
+                }
+            });
+        });
+
+        return Array.from(encontrados);
+    }
+
+    function buscarFinal(urls, final) {
+        return urls.find(u => u.endsWith(final)) || "";
+    }
+
+    function boton(url, texto) {
+        if (!url) return "";
+        return `
+            <a href="${url}" target="_blank" rel="noopener"
+               style="display:inline-block; padding:10px 12px; border-radius:10px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; text-decoration:none; font-weight:bold;">
+               ${texto}
+            </a>
+        `;
+    }
+
+    function pintarPresentacionDirecta() {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (!respuestaBox || !recursosBox) return;
+
+        const urls = extraerUrlsPresentacion();
+        if (!urls.length) return;
+
+        const firma = urls.join("|");
+        if (respuestaBox.dataset.novaPresentacionFirma === firma) return;
+
+        const panel = buscarFinal(urls, "index.html");
+        const slides = buscarFinal(urls, "diapositivas.html");
+        const html = buscarFinal(urls, "presentacion.html");
+        const md = buscarFinal(urls, "presentacion.md");
+        const txt = buscarFinal(urls, "presentacion.txt");
+        const json = buscarFinal(urls, "presentacion.json");
+        const zip = buscarFinal(urls, "presentacion_completa.zip");
+
+        respuestaBox.dataset.novaPresentacionFirma = firma;
+
+        respuestaBox.innerHTML = `
+            <div style="line-height:1.55;">
+                <strong style="color:#38bdf8;">Presentación base GENESIOS creada correctamente.</strong>
+                <br><br>
+                <span>Vista directa de las diapositivas:</span>
+                <br><br>
+                ${
+                    slides
+                    ? `<iframe src="${slides}" style="width:100%; min-height:560px; border:1px solid rgba(56,189,248,.45); border-radius:12px; background:white;"></iframe>`
+                    : `<span>Usa los botones inferiores para abrir la presentación y descargar sus recursos.</span>`
+                }
+            </div>
+        `;
+
+        recursosBox.innerHTML = `
+            <div style="margin-top:18px; padding:14px; border:1px solid rgba(56,189,248,.45); border-radius:14px; background:rgba(15,23,42,.72); text-align:left;">
+                <div style="color:#38bdf8; font-weight:bold; margin-bottom:10px;">Recursos premium GENESIOS</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    ${boton(panel, "Abrir panel de la presentación")}
+                    ${boton(slides, "Abrir diapositivas")}
+                    ${boton(html, "Abrir HTML")}
+                    ${boton(md, "Abrir Markdown")}
+                    ${boton(txt, "Abrir TXT")}
+                    ${boton(json, "Abrir JSON")}
+                    ${boton(zip, "Descargar ZIP completo")}
+                </div>
+            </div>
+        `;
+    }
+
+    const observerPresentacion = new MutationObserver(() => {
+        pintarPresentacionDirecta();
+    });
+
+    window.addEventListener("load", () => {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (respuestaBox) observerPresentacion.observe(respuestaBox, { childList: true, subtree: true, characterData: true });
+        if (recursosBox) observerPresentacion.observe(recursosBox, { childList: true, subtree: true, characterData: true });
+
+        pintarPresentacionDirecta();
+    });
+})();
+
+
+/* NOVA&PABLO · EVALUACION DIRECTA ANTI-TABLA
+   Solo actúa cuando la respuesta contiene /static/evaluaciones/.
+   Evita que la evaluación de idea/proyecto se vea como tabla de archivos.
+*/
+(function () {
+    function limpiarUrl(u) {
+        return String(u || "").replace(/[.,;]+$/g, "").trim();
+    }
+
+    function extraerUrlsEvaluacion() {
+        const encontrados = new Set();
+        const zonas = [
+            document.getElementById("respuesta-box"),
+            document.getElementById("recursos-box")
+        ];
+
+        zonas.forEach(zona => {
+            if (!zona) return;
+
+            const texto = zona.innerText || zona.textContent || "";
+            const regex = /\/static\/evaluaciones\/[^\s)"'<|]+/g;
+            let m;
+
+            while ((m = regex.exec(texto)) !== null) {
+                encontrados.add(limpiarUrl(m[0]));
+            }
+
+            zona.querySelectorAll("a").forEach(a => {
+                const href = a.getAttribute("href") || "";
+                if (href.includes("/static/evaluaciones/")) {
+                    encontrados.add(limpiarUrl(href));
+                }
+            });
+        });
+
+        return Array.from(encontrados);
+    }
+
+    function buscarFinal(urls, final) {
+        return urls.find(u => u.endsWith(final)) || "";
+    }
+
+    function boton(url, texto) {
+        if (!url) return "";
+        return `
+            <a href="${url}" target="_blank" rel="noopener"
+               style="display:inline-block; padding:10px 12px; border-radius:10px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; text-decoration:none; font-weight:bold;">
+               ${texto}
+            </a>
+        `;
+    }
+
+    function pintarEvaluacionDirecta() {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (!respuestaBox || !recursosBox) return;
+
+        const urls = extraerUrlsEvaluacion();
+        if (!urls.length) return;
+
+        const firma = urls.join("|");
+        if (respuestaBox.dataset.novaEvaluacionFirma === firma) return;
+
+        const panel = buscarFinal(urls, "index.html");
+        const html = buscarFinal(urls, "evaluacion.html");
+        const md = buscarFinal(urls, "evaluacion.md");
+        const txt = buscarFinal(urls, "evaluacion.txt");
+        const json = buscarFinal(urls, "evaluacion.json");
+        const csv = buscarFinal(urls, "evaluacion.csv");
+        const zip = buscarFinal(urls, "evaluacion_completa.zip");
+
+        respuestaBox.dataset.novaEvaluacionFirma = firma;
+
+        respuestaBox.innerHTML = `
+            <div style="line-height:1.55;">
+                <strong style="color:#38bdf8;">Evaluación de idea / proyecto GENESIOS creada correctamente.</strong>
+                <br><br>
+                <span>Vista directa de la evaluación:</span>
+                <br><br>
+                ${
+                    html
+                    ? `<iframe src="${html}" style="width:100%; min-height:560px; border:1px solid rgba(56,189,248,.45); border-radius:12px; background:white;"></iframe>`
+                    : `<span>Usa los botones inferiores para abrir la evaluación y descargar sus recursos.</span>`
+                }
+            </div>
+        `;
+
+        recursosBox.innerHTML = `
+            <div style="margin-top:18px; padding:14px; border:1px solid rgba(56,189,248,.45); border-radius:14px; background:rgba(15,23,42,.72); text-align:left;">
+                <div style="color:#38bdf8; font-weight:bold; margin-bottom:10px;">Recursos premium GENESIOS</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    ${boton(panel, "Abrir panel de la evaluación")}
+                    ${boton(html, "Abrir HTML")}
+                    ${boton(md, "Abrir Markdown")}
+                    ${boton(txt, "Abrir TXT")}
+                    ${boton(json, "Abrir JSON")}
+                    ${boton(csv, "Abrir CSV")}
+                    ${boton(zip, "Descargar ZIP completo")}
+                </div>
+            </div>
+        `;
+    }
+
+    const observerEvaluacion = new MutationObserver(() => {
+        pintarEvaluacionDirecta();
+    });
+
+    window.addEventListener("load", () => {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (respuestaBox) observerEvaluacion.observe(respuestaBox, { childList: true, subtree: true, characterData: true });
+        if (recursosBox) observerEvaluacion.observe(recursosBox, { childList: true, subtree: true, characterData: true });
+
+        pintarEvaluacionDirecta();
+    });
+})();
+
+
+/* NOVA&PABLO · MARKETING PREMIUM DIRECTO ANTI-TABLA
+   Solo actúa cuando la respuesta contiene /static/marketing_premium/.
+   Evita que marketing premium se vea como tabla de archivos.
+*/
+(function () {
+    function limpiarUrl(u) {
+        return String(u || "").replace(/[.,;]+$/g, "").trim();
+    }
+
+    function extraerUrlsMarketingPremium() {
+        const encontrados = new Set();
+        const zonas = [
+            document.getElementById("respuesta-box"),
+            document.getElementById("recursos-box")
+        ];
+
+        zonas.forEach(zona => {
+            if (!zona) return;
+
+            const texto = zona.innerText || zona.textContent || "";
+            const regex = /\/static\/marketing_premium\/[^\s)"'<|]+/g;
+            let m;
+
+            while ((m = regex.exec(texto)) !== null) {
+                encontrados.add(limpiarUrl(m[0]));
+            }
+
+            zona.querySelectorAll("a").forEach(a => {
+                const href = a.getAttribute("href") || "";
+                if (href.includes("/static/marketing_premium/")) {
+                    encontrados.add(limpiarUrl(href));
+                }
+            });
+        });
+
+        return Array.from(encontrados);
+    }
+
+    function buscarFinal(urls, final) {
+        return urls.find(u => u.endsWith(final)) || "";
+    }
+
+    function boton(url, texto) {
+        if (!url) return "";
+        return `
+            <a href="${url}" target="_blank" rel="noopener"
+               style="display:inline-block; padding:10px 12px; border-radius:10px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; text-decoration:none; font-weight:bold;">
+               ${texto}
+            </a>
+        `;
+    }
+
+    function pintarMarketingPremiumDirecto() {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (!respuestaBox || !recursosBox) return;
+
+        const urls = extraerUrlsMarketingPremium();
+        if (!urls.length) return;
+
+        const firma = urls.join("|");
+        if (respuestaBox.dataset.novaMarketingPremiumFirma === firma) return;
+
+        const panel = buscarFinal(urls, "index.html");
+        const html = buscarFinal(urls, "marketing_premium.html");
+        const md = buscarFinal(urls, "marketing_premium.md");
+        const txt = buscarFinal(urls, "marketing_premium.txt");
+        const json = buscarFinal(urls, "marketing_premium.json");
+        const csv = buscarFinal(urls, "calendario_30_dias.csv");
+        const zip = buscarFinal(urls, "marketing_premium_completo.zip");
+
+        respuestaBox.dataset.novaMarketingPremiumFirma = firma;
+
+        respuestaBox.innerHTML = `
+            <div style="line-height:1.55;">
+                <strong style="color:#38bdf8;">Marketing premium / redes GENESIOS creado correctamente.</strong>
+                <br><br>
+                <span>Vista directa del marketing premium:</span>
+                <br><br>
+                ${
+                    html
+                    ? `<iframe src="${html}" style="width:100%; min-height:560px; border:1px solid rgba(56,189,248,.45); border-radius:12px; background:white;"></iframe>`
+                    : `<span>Usa los botones inferiores para abrir el marketing premium y descargar sus recursos.</span>`
+                }
+            </div>
+        `;
+
+        recursosBox.innerHTML = `
+            <div style="margin-top:18px; padding:14px; border:1px solid rgba(56,189,248,.45); border-radius:14px; background:rgba(15,23,42,.72); text-align:left;">
+                <div style="color:#38bdf8; font-weight:bold; margin-bottom:10px;">Recursos premium GENESIOS</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    ${boton(panel, "Abrir panel de marketing")}
+                    ${boton(html, "Abrir HTML")}
+                    ${boton(md, "Abrir Markdown")}
+                    ${boton(txt, "Abrir TXT")}
+                    ${boton(json, "Abrir JSON")}
+                    ${boton(csv, "Abrir CSV calendario")}
+                    ${boton(zip, "Descargar ZIP completo")}
+                </div>
+            </div>
+        `;
+    }
+
+    const observerMarketingPremium = new MutationObserver(() => {
+        pintarMarketingPremiumDirecto();
+    });
+
+    window.addEventListener("load", () => {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (respuestaBox) observerMarketingPremium.observe(respuestaBox, { childList: true, subtree: true, characterData: true });
+        if (recursosBox) observerMarketingPremium.observe(recursosBox, { childList: true, subtree: true, characterData: true });
+
+        pintarMarketingPremiumDirecto();
+    });
+})();
+
+
+/* NOVA&PABLO · EDUCACION PREMIUM DIRECTA ANTI-TABLA
+   Solo actúa cuando la respuesta contiene rutas de educación GENESIOS.
+   Evita que educación premium se vea como tabla de archivos.
+*/
+(function () {
+    function limpiarUrl(u) {
+        return String(u || "").replace(/[.,;]+$/g, "").trim();
+    }
+
+    function esUrlEducacion(u) {
+        return u.includes("/static/educacion") ||
+               u.includes("/static/educativo") ||
+               u.includes("/static/educacion_premium") ||
+               u.includes("/static/modo_educativo");
+    }
+
+    function extraerUrlsEducacion() {
+        const encontrados = new Set();
+        const zonas = [
+            document.getElementById("respuesta-box"),
+            document.getElementById("recursos-box")
+        ];
+
+        zonas.forEach(zona => {
+            if (!zona) return;
+
+            const texto = zona.innerText || zona.textContent || "";
+            const regex = /\/static\/[^\s)"'<|]+/g;
+            let m;
+
+            while ((m = regex.exec(texto)) !== null) {
+                const url = limpiarUrl(m[0]);
+                if (esUrlEducacion(url)) encontrados.add(url);
+            }
+
+            zona.querySelectorAll("a").forEach(a => {
+                const href = limpiarUrl(a.getAttribute("href") || "");
+                if (esUrlEducacion(href)) encontrados.add(href);
+            });
+        });
+
+        return Array.from(encontrados);
+    }
+
+    function buscarFinal(urls, finales) {
+        for (const final of finales) {
+            const encontrado = urls.find(u => u.endsWith(final));
+            if (encontrado) return encontrado;
+        }
+        return "";
+    }
+
+    function boton(url, texto) {
+        if (!url) return "";
+        return `
+            <a href="${url}" target="_blank" rel="noopener"
+               style="display:inline-block; padding:10px 12px; border-radius:10px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; text-decoration:none; font-weight:bold;">
+               ${texto}
+            </a>
+        `;
+    }
+
+    function pintarEducacionDirecta() {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (!respuestaBox || !recursosBox) return;
+
+        const urls = extraerUrlsEducacion();
+        if (!urls.length) return;
+
+        const firma = urls.join("|");
+        if (respuestaBox.dataset.novaEducacionFirma === firma) return;
+
+        const panel = buscarFinal(urls, ["index.html"]);
+        const html = buscarFinal(urls, ["educacion_premium.html", "educacion.html", "modo_educativo.html"]);
+        const md = buscarFinal(urls, ["educacion_premium.md", "educacion.md", "modo_educativo.md"]);
+        const txt = buscarFinal(urls, ["educacion_premium.txt", "educacion.txt", "modo_educativo.txt"]);
+        const json = buscarFinal(urls, ["educacion_premium.json", "educacion.json", "modo_educativo.json"]);
+        const csv = buscarFinal(urls, ["plan_estudio.csv", "rubrica.csv", "educacion.csv"]);
+        const zip = urls.find(u => u.endsWith(".zip")) || "";
+
+        respuestaBox.dataset.novaEducacionFirma = firma;
+
+        respuestaBox.innerHTML = `
+            <div style="line-height:1.55;">
+                <strong style="color:#38bdf8;">Educación premium por niveles GENESIOS creada correctamente.</strong>
+                <br><br>
+                <span>Vista directa del modo educativo:</span>
+                <br><br>
+                ${
+                    html
+                    ? `<iframe src="${html}" style="width:100%; min-height:560px; border:1px solid rgba(56,189,248,.45); border-radius:12px; background:white;"></iframe>`
+                    : `<span>Usa los botones inferiores para abrir el modo educativo y descargar sus recursos.</span>`
+                }
+            </div>
+        `;
+
+        recursosBox.innerHTML = `
+            <div style="margin-top:18px; padding:14px; border:1px solid rgba(56,189,248,.45); border-radius:14px; background:rgba(15,23,42,.72); text-align:left;">
+                <div style="color:#38bdf8; font-weight:bold; margin-bottom:10px;">Recursos premium GENESIOS</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    ${boton(panel, "Abrir panel educativo")}
+                    ${boton(html, "Abrir HTML")}
+                    ${boton(md, "Abrir Markdown")}
+                    ${boton(txt, "Abrir TXT")}
+                    ${boton(json, "Abrir JSON")}
+                    ${boton(csv, "Abrir CSV")}
+                    ${boton(zip, "Descargar ZIP completo")}
+                </div>
+            </div>
+        `;
+    }
+
+    const observerEducacion = new MutationObserver(() => {
+        pintarEducacionDirecta();
+    });
+
+    window.addEventListener("load", () => {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (respuestaBox) observerEducacion.observe(respuestaBox, { childList: true, subtree: true, characterData: true });
+        if (recursosBox) observerEducacion.observe(recursosBox, { childList: true, subtree: true, characterData: true });
+
+        pintarEducacionDirecta();
+    });
+})();
+
+
+/* NOVA&PABLO · PROGRAMACION CONTROLADA DIRECTA ANTI-TABLA
+   Solo actúa cuando la respuesta contiene rutas de programación controlada GENESIOS.
+   Evita que programación controlada se vea como tabla de archivos.
+*/
+(function () {
+    function limpiarUrl(u) {
+        return String(u || "").replace(/[.,;]+$/g, "").trim();
+    }
+
+    function esUrlProgramacion(u) {
+        return u.includes("/static/programacion") ||
+               u.includes("/static/programacion_controlada") ||
+               u.includes("/static/codigo") ||
+               u.includes("/static/code");
+    }
+
+    function extraerUrlsProgramacion() {
+        const encontrados = new Set();
+        const zonas = [
+            document.getElementById("respuesta-box"),
+            document.getElementById("recursos-box")
+        ];
+
+        zonas.forEach(zona => {
+            if (!zona) return;
+
+            const texto = zona.innerText || zona.textContent || "";
+            const regex = /\/static\/[^\s)"'<|]+/g;
+            let m;
+
+            while ((m = regex.exec(texto)) !== null) {
+                const url = limpiarUrl(m[0]);
+                if (esUrlProgramacion(url)) encontrados.add(url);
+            }
+
+            zona.querySelectorAll("a").forEach(a => {
+                const href = limpiarUrl(a.getAttribute("href") || "");
+                if (esUrlProgramacion(href)) encontrados.add(href);
+            });
+        });
+
+        return Array.from(encontrados);
+    }
+
+    function buscarFinal(urls, finales) {
+        for (const final of finales) {
+            const encontrado = urls.find(u => u.endsWith(final));
+            if (encontrado) return encontrado;
+        }
+        return "";
+    }
+
+    function boton(url, texto) {
+        if (!url) return "";
+        return `
+            <a href="${url}" target="_blank" rel="noopener"
+               style="display:inline-block; padding:10px 12px; border-radius:10px; background:#0f172a; color:#38bdf8; border:1px solid #38bdf8; text-decoration:none; font-weight:bold;">
+               ${texto}
+            </a>
+        `;
+    }
+
+    function pintarProgramacionDirecta() {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (!respuestaBox || !recursosBox) return;
+
+        const urls = extraerUrlsProgramacion();
+        if (!urls.length) return;
+
+        const firma = urls.join("|");
+        if (respuestaBox.dataset.novaProgramacionFirma === firma) return;
+
+        const panel = buscarFinal(urls, ["index.html"]);
+        const html = buscarFinal(urls, ["programacion_controlada.html", "programacion.html", "codigo.html"]);
+        const md = buscarFinal(urls, ["programacion_controlada.md", "programacion.md", "codigo.md"]);
+        const txt = buscarFinal(urls, ["programacion_controlada.txt", "programacion.txt", "codigo.txt"]);
+        const json = buscarFinal(urls, ["programacion_controlada.json", "programacion.json", "codigo.json"]);
+        const js = buscarFinal(urls, ["codigo.js", "script.js", "formulario.js"]);
+        const zip = urls.find(u => u.endsWith(".zip")) || "";
+
+        respuestaBox.dataset.novaProgramacionFirma = firma;
+
+        respuestaBox.innerHTML = `
+            <div style="line-height:1.55;">
+                <strong style="color:#38bdf8;">Programación controlada GENESIOS creada correctamente.</strong>
+                <br><br>
+                <span>Vista directa de la programación controlada:</span>
+                <br><br>
+                ${
+                    html
+                    ? `<iframe src="${html}" style="width:100%; min-height:560px; border:1px solid rgba(56,189,248,.45); border-radius:12px; background:white;"></iframe>`
+                    : `<span>Usa los botones inferiores para abrir la programación controlada y descargar sus recursos.</span>`
+                }
+            </div>
+        `;
+
+        recursosBox.innerHTML = `
+            <div style="margin-top:18px; padding:14px; border:1px solid rgba(56,189,248,.45); border-radius:14px; background:rgba(15,23,42,.72); text-align:left;">
+                <div style="color:#38bdf8; font-weight:bold; margin-bottom:10px;">Recursos premium GENESIOS</div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                    ${boton(panel, "Abrir panel de programación")}
+                    ${boton(html, "Abrir HTML")}
+                    ${boton(md, "Abrir Markdown")}
+                    ${boton(txt, "Abrir TXT")}
+                    ${boton(json, "Abrir JSON")}
+                    ${boton(js, "Abrir código JS")}
+                    ${boton(zip, "Descargar ZIP completo")}
+                </div>
+            </div>
+        `;
+    }
+
+    const observerProgramacion = new MutationObserver(() => {
+        pintarProgramacionDirecta();
+    });
+
+    window.addEventListener("load", () => {
+        const respuestaBox = document.getElementById("respuesta-box");
+        const recursosBox = document.getElementById("recursos-box");
+
+        if (respuestaBox) observerProgramacion.observe(respuestaBox, { childList: true, subtree: true, characterData: true });
+        if (recursosBox) observerProgramacion.observe(recursosBox, { childList: true, subtree: true, characterData: true });
+
+        pintarProgramacionDirecta();
+    });
+})();
+
+</script>
+
+<!-- NOVA&PABLO · PASO 13.5 · VIDEO PREMIUM RENDER VISUAL -->
+<style>
+.genesios-video-premium-card {
+    margin-top: 18px;
+    padding: 18px;
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    border-radius: 20px;
+    background: linear-gradient(135deg, rgba(15,23,42,0.96), rgba(2,6,23,0.96));
+    box-shadow: 0 0 30px rgba(56, 189, 248, 0.16);
+}
+.genesios-video-premium-card h3 {
+    margin: 0 0 10px 0;
+    color: #38bdf8;
+    font-size: 1.05rem;
+}
+.genesios-video-premium-card video {
+    width: 100%;
+    max-height: 420px;
+    border-radius: 16px;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    background: #000;
+    margin-top: 10px;
+}
+.genesios-video-premium-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+.genesios-video-premium-actions a {
+    display: inline-block;
+    padding: 10px 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(56, 189, 248, 0.55);
+    color: #e0f2fe;
+    text-decoration: none;
+    background: rgba(14, 165, 233, 0.12);
+    font-weight: 700;
+}
+</style>
+
+<script>
+(function () {
+    const MARCA_VIDEO_GENESIOS = "NOVA&PABLO · PASO 13.5 · VIDEO PREMIUM RENDER VISUAL";
+    window.GENESIOS_VIDEO_URLS_RENDERIZADAS = window.GENESIOS_VIDEO_URLS_RENDERIZADAS || new Set();
+
+    function yaRenderizado(link) {
+        return link.dataset.genesiosVideoRender === "1";
+    }
+
+    function crearTarjetaVideo(link) {
+        const href = link.getAttribute("href");
+        if (!href || !href.includes("/static/videos/") || !href.toLowerCase().endsWith(".mp4")) {
+            return;
+        }
+
+        /* NOVA&PABLO · NO DUPLICAR VIDEO CAMINO B */
+        if (link.closest(".genesios-video-premium-card")) return;
+        /* NOVA&PABLO · NO DUPLICAR VIDEO CAMINO B FINAL */
+        if (document.querySelector('[data-genesios-video-principal="1"]')) return;
+        if (link.closest(".genesios-video-premium-card")) return;
+        if (yaRenderizado(link)) return;
+
+        const url = new URL(href, window.location.origin).href;
+        if (window.GENESIOS_VIDEO_URLS_RENDERIZADAS.has(url)) {
+            link.dataset.genesiosVideoRender = "1";
+            return;
+        }
+
+        window.GENESIOS_VIDEO_URLS_RENDERIZADAS.add(url);
+        link.dataset.genesiosVideoRender = "1";
+        const carpeta = url.substring(0, url.lastIndexOf("/") + 1);
+        const zipUrl = carpeta + "video_premium_genesios.zip";
+        const pageUrl = carpeta + "index.html";
+
+        const card = document.createElement("div");
+        card.className = "genesios-video-premium-card";
+        card.innerHTML = `
+            <h3>🎬 Vídeo corto premium GENESIOS creado correctamente</h3>
+            <p>MP4 real de 20 segundos generado por GENESIOS · NOVA&PABLO.</p>
+            <video controls preload="metadata" src="${url}"></video>
+            <div class="genesios-video-premium-actions">
+                <a href="${url}" download>Descargar MP4</a>
+                <a href="${zipUrl}" download>Descargar ZIP completo</a>
+                <a href="${pageUrl}" target="_blank" rel="noopener">Abrir página del vídeo</a>
+            </div>
+        `;
+
+        const contenedor = link.closest("div, p, li") || link.parentElement;
+        if (contenedor && contenedor.parentNode) {
+            contenedor.parentNode.insertBefore(card, contenedor.nextSibling);
+        }
+    }
+
+    function activarRenderVideo() {
+        document.querySelectorAll('a[href*="/static/videos/"][href$=".mp4"]').forEach(crearTarjetaVideo);
+    }
+
+    document.addEventListener("DOMContentLoaded", activarRenderVideo);
+
+    const observer = new MutationObserver(function () {
+        activarRenderVideo();
+    });
+
+    const respuestaVideoBox = document.getElementById("respuesta-box");
+    const recursosVideoBox = document.getElementById("recursos-box");
+
+    if (respuestaVideoBox) {
+        observer.observe(respuestaVideoBox, {
+            childList: true,
+            subtree: true
+        });
+    }
+
+    if (recursosVideoBox) {
+        observer.observe(recursosVideoBox, {
+            childList: true,
+            subtree: true
+        });
+    }
+
+    window.GENESIOS_VIDEO_PREMIUM_RENDER = MARCA_VIDEO_GENESIOS;
+})();
+</script>
+
+</body>
+</html>
